@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cây Thông Noel - Hive Art Club</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        hive: {
+                            gold: '#FFC107',
+                            amber: '#F5B700',
+                            dark: '#26160C',
+                            cream: '#FFF9EC',
+                            soft: '#FFF3D1',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Hiệu ứng tuyết rơi */
+        #snow-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Hiệu ứng đèn nhấp nháy trên cây thông */
+        @keyframes twinkle {
+            0%, 100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 6px #FFE082); }
+            50% { opacity: 0.35; transform: scale(0.8); filter: drop-shadow(0 0 2px #FFC107); }
+        }
+        .light-bulb {
+            transform-origin: center;
+            transform-box: fill-box;
+            animation: twinkle 2s infinite ease-in-out;
+        }
+
+        /* Hiệu ứng ngôi sao tỏa sáng */
+        @keyframes starPulse {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 12px rgba(255, 193, 7, 0.9)); }
+            50% { transform: scale(1.08); filter: drop-shadow(0 0 22px rgba(255, 224, 130, 1)); }
+        }
+        .tree-star {
+            transform-origin: center;
+            transform-box: fill-box;
+            animation: starPulse 3s infinite ease-in-out;
+        }
+
+        /* Con trỏ khi kéo thả quả cầu */
+        .ornament-item {
+            cursor: grab;
+            transition: filter 0.2s ease;
+        }
+        .ornament-item:hover {
+            filter: drop-shadow(0 0 8px rgba(255, 193, 7, 0.9));
+        }
+        .ornament-item:active {
+            cursor: grabbing;
+        }
+        .ornament-item.dragging {
+            filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+            z-index: 50;
+        }
+
+        /* Tùy chỉnh thanh cuộn */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(245, 183, 0, 0.5);
+            border-radius: 9999px;
+        }
+
+        /* Nền chuyển đổi chủ đề */
+        .theme-night {
+            background: radial-gradient(circle at 50% 20%, #2d1b12 0%, #1a0f0a 55%, #0f0906 100%);
+            color: #FFF9EC;
+        }
+        .theme-cream {
+            background: linear-gradient(180deg, #FFF9EC 0%, #FCEBC7 100%);
+            color: #26160C;
+        }
+
+        /* Glassmorphism */
+        .panel-night {
+            background: rgba(38, 22, 12, 0.78);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 193, 7, 0.22);
+        }
+        .panel-cream {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(38, 22, 12, 0.12);
+        }
+    </style>
+</head>
+<body class="theme-night min-h-screen flex flex-col transition-colors duration-500">
+
+    <!-- Canvas Tuyết Rơi -->
+    <canvas id="snow-canvas"></canvas>
+
+    <!-- Header -->
+    <header id="app-header" class="sticky top-0 z-30 panel-night shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Logo Hive Art Club -->
+            <div class="flex items-center gap-3">
+                <img src="image_fd019e.jpg" alt="Logo Hive Art Club" class="h-12 w-auto object-contain shrink-0" onerror="this.onerror=null;this.src='https://placehold.co/96x96/FFF9EC/26160C?text=HIVE';"/>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight flex items-center gap-2">
+                        <span class="text-hive-gold">Hive Art Club</span>
+                    </h1>
+                    <p id="header-tree-name" class="text-xs sm:text-sm opacity-80 truncate max-w-[200px] sm:max-w-xs">
+                        Cây thông Noel cộng tác
+                    </p>
+                </div>
+            </div>
+
+            <!-- Các nút chức năng trên Header -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <button id="btn-toggle-snow" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-hive-gold/40 hover:bg-hive-gold/20 transition flex items-center gap-1.5" title="Bật/Tắt tuyết rơi">
+                    <span>❄️</span>
+                    <span class="hidden sm:inline" id="snow-btn-text">Tắt tuyết</span>
+                </button>
+                <button id="btn-toggle-theme" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-hive-gold/40 hover:bg-hive-gold/20 transition flex items-center gap-1.5" title="Đổi nền">
+                    <span id="theme-icon">☀️</span>
+                    <span class="hidden sm:inline" id="theme-btn-text">Nền kem</span>
+                </button>
+                <button id="btn-new-tree" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-hive-gold/40 hover:bg-hive-gold/20 transition flex items-center gap-1.5">
+                    <span>🎄</span>
+                    <span class="hidden sm:inline">Tạo cây mới</span>
+                </button>
+                <button id="btn-share" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-hive-gold hover:bg-hive-amber text-hive-dark shadow-md transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+                    </svg>
+                    <span>Chia sẻ link cây thông</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main class="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- Khu vực Cây Thông SVG (Trung tâm) -->
+        <section class="lg:col-span-8 flex flex-col items-center">
+            <!-- Thanh trạng thái đồng bộ & số lượng quả cầu -->
+            <div class="w-full max-w-2xl flex items-center justify-between mb-3 px-2">
+                <div class="flex items-center gap-2 text-xs sm:text-sm font-medium">
+                    <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse"></span>
+                    <span id="sync-status" class="opacity-85">Đang kết nối...</span>
+                </div>
+                <div class="px-3 py-1 rounded-full bg-hive-gold/20 border border-hive-gold/40 text-xs sm:text-sm font-semibold">
+                    Đã treo: <span id="ornament-count">0</span> quả cầu
+                </div>
+            </div>
+
+            <!-- Khung chứa cây thông -->
+            <div id="tree-container" class="w-full max-w-2xl rounded-3xl panel-night p-4 sm:p-6 shadow-2xl relative select-none">
+                <p class="text-center text-xs opacity-70 mb-2">
+                    💡 Nhấn vào quả cầu để xem ảnh & lời chúc • Kéo thả quả cầu để sắp xếp (tự động tránh chồng chéo)
+                </p>
+
+                <svg id="tree-svg" viewBox="0 0 600 720" class="w-full h-auto max-h-[75vh] mx-auto block touch-none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <!-- Gradient bóng sáng -->
+                        <radialGradient id="starGlow" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#FFF59D"/>
+                            <stop offset="60%" stop-color="#FFC107"/>
+                            <stop offset="100%" stop-color="#F57F17"/>
+                        </radialGradient>
+                        <!-- Hiệu ứng bóng đổ cho quả cầu -->
+                        <filter id="ornamentShadow" x="-30%" y="-30%" width="160%" height="160%">
+                            <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000000" flood-opacity="0.35"/>
+                        </filter>
+                        <!-- Clip paths cho ảnh bên trong quả cầu -->
+                        <clipPath id="clip-circle">
+                            <circle cx="0" cy="0" r="21"/>
+                        </clipPath>
+                        <clipPath id="clip-hexagon">
+                            <polygon points="0,-23 20,-11.5 20,11.5 0,23 -20,11.5 -20,-11.5"/>
+                        </clipPath>
+                        <clipPath id="clip-star">
+                            <polygon points="0,-24 6.8,-7.8 24,-7.5 10.2,3 15,20 0,10 -15,20 -10.2,3 -24,-7.5 -6.8,-7.8"/>
+                        </clipPath>
+                    </defs>
+
+                    <!-- Thân cây -->
+                    <rect x="272" y="590" width="56" height="75" rx="6" fill="#5D3A1A"/>
+                    <rect x="278" y="590" width="16" height="75" rx="4" fill="#754A22" opacity="0.5"/>
+
+                    <!-- Bóng dưới cây -->
+                    <ellipse cx="300" cy="672" rx="190" ry="20" fill="#000000" opacity="0.25"/>
+
+                    <!-- Các tầng tán lá cây thông -->
+                    <g id="tree-foliage">
+                        <!-- Tầng 4 (Dưới cùng) -->
+                        <path d="M300,375 L105,605 Q300,635 495,605 Z" fill="#1B5E20" stroke="#144517" stroke-width="3" stroke-linejoin="round"/>
+                        <!-- Tầng 3 -->
+                        <path d="M300,275 L138,480 Q300,508 462,480 Z" fill="#237029" stroke="#1B5E20" stroke-width="3" stroke-linejoin="round"/>
+                        <!-- Tầng 2 -->
+                        <path d="M300,180 L175,360 Q300,384 425,360 Z" fill="#2E7D32" stroke="#237029" stroke-width="3" stroke-linejoin="round"/>
+                        <!-- Tầng 1 (Trên cùng) -->
+                        <path d="M300,88 L215,245 Q300,265 385,245 Z" fill="#388E3C" stroke="#2E7D32" stroke-width="3" stroke-linejoin="round"/>
+                    </g>
+
+                    <!-- Dây đèn & Bóng đèn nhấp nháy -->
+                    <g id="tree-lights" pointer-events="none">
+                        <path d="M235,215 Q300,248 365,215" fill="none" stroke="#FFE082" stroke-width="2" opacity="0.6"/>
+                        <path d="M195,325 Q300,372 405,325" fill="none" stroke="#FFE082" stroke-width="2" opacity="0.6"/>
+                        <path d="M158,445 Q300,498 442,445" fill="none" stroke="#FFE082" stroke-width="2" opacity="0.6"/>
+                        <path d="M128,570 Q300,628 472,570" fill="none" stroke="#FFE082" stroke-width="2" opacity="0.6"/>
+                        <!-- Đèn nhấp nháy -->
+                        <circle class="light-bulb" cx="255" cy="227" r="4.5" fill="#FFF59D" style="animation-delay:0.1s"/>
+                        <circle class="light-bulb" cx="300" cy="238" r="5" fill="#FFC107" style="animation-delay:0.6s"/>
+                        <circle class="light-bulb" cx="345" cy="227" r="4.5" fill="#FF8A65" style="animation-delay:1.1s"/>
+
+                        <circle class="light-bulb" cx="220" cy="340" r="4.5" fill="#FFC107" style="animation-delay:0.3s"/>
+                        <circle class="light-bulb" cx="272" cy="356" r="5" fill="#FFF59D" style="animation-delay:0.9s"/>
+                        <circle class="light-bulb" cx="328" cy="356" r="5" fill="#FF8A65" style="animation-delay:1.4s"/>
+                        <circle class="light-bulb" cx="380" cy="340" r="4.5" fill="#FFF59D" style="animation-delay:0.5s"/>
+
+                        <circle class="light-bulb" cx="185" cy="462" r="5" fill="#FF8A65" style="animation-delay:0.2s"/>
+                        <circle class="light-bulb" cx="242" cy="479" r="4.5" fill="#FFF59D" style="animation-delay:0.8s"/>
+                        <circle class="light-bulb" cx="300" cy="485" r="5" fill="#FFC107" style="animation-delay:1.3s"/>
+                        <circle class="light-bulb" cx="358" cy="479" r="4.5" fill="#FFF59D" style="animation-delay:0.4s"/>
+                        <circle class="light-bulb" cx="415" cy="462" r="5" fill="#FFC107" style="animation-delay:1.0s"/>
+
+                        <circle class="light-bulb" cx="160" cy="588" r="5" fill="#FFF59D" style="animation-delay:0.7s"/>
+                        <circle class="light-bulb" cx="225" cy="605" r="5" fill="#FFC107" style="animation-delay:1.2s"/>
+                        <circle class="light-bulb" cx="300" cy="612" r="5.5" fill="#FF8A65" style="animation-delay:0.2s"/>
+                        <circle class="light-bulb" cx="375" cy="605" r="5" fill="#FFF59D" style="animation-delay:0.9s"/>
+                        <circle class="light-bulb" cx="440" cy="588" r="5" fill="#FFC107" style="animation-delay:1.5s"/>
+                    </g>
+
+                    <!-- Hộp quà bên dưới -->
+                    <g id="tree-gifts" pointer-events="none">
+                        <!-- Hộp quà trái -->
+                        <rect x="175" y="615" width="65" height="55" rx="6" fill="#C62828"/>
+                        <rect x="200" y="615" width="15" height="55" fill="#FFC107"/>
+                        <rect x="175" y="636" width="65" height="12" fill="#FFC107"/>
+                        <path d="M207,615 Q190,598 200,605 Q207,610 207,615 Q214,610 220,605 Q230,598 207,615" fill="#FFC107"/>
+                        <!-- Hộp quà giữa phải -->
+                        <rect x="348" y="622" width="58" height="48" rx="6" fill="#F5B700"/>
+                        <rect x="371" y="622" width="12" height="48" fill="#26160C"/>
+                        <rect x="348" y="640" width="58" height="10" fill="#26160C"/>
+                        <!-- Hộp quà nhỏ phải -->
+                        <rect x="412" y="636" width="42" height="36" rx="5" fill="#2E7D32"/>
+                        <rect x="428" y="636" width="10" height="36" fill="#FFF9EC"/>
+                    </g>
+
+                    <!-- Ngôi sao đỉnh cây -->
+                    <g transform="translate(300, 82)" class="tree-star" pointer-events="none">
+                        <polygon points="0,-32 9,-10 32,-10 13,5 20,28 0,14 -20,28 -13,5 -32,-10 -9,-10" fill="url(#starGlow)" stroke="#FFF9EC" stroke-width="2" stroke-linejoin="round"/>
+                    </g>
+
+                    <!-- Layer chứa các quả cầu do người dùng treo -->
+                    <g id="ornaments-layer"></g>
+                </svg>
+            </div>
+        </section>
+
+        <!-- Bảng điều khiển (Sidebar) -->
+        <aside class="lg:col-span-4 space-y-5">
+            
+            <!-- Thẻ tải ảnh & Treo quả cầu -->
+            <div id="panel-upload" class="rounded-3xl panel-night p-5 shadow-xl space-y-4">
+                <h2 class="text-lg font-bold flex items-center gap-2 text-hive-gold">
+                    <span>📸</span> Treo ảnh lên cây thông
+                </h2>
+
+                <!-- Chọn ảnh -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider opacity-80 mb-2">
+                        1. Chọn ảnh từ thiết bị
+                    </label>
+                    <label for="image-upload" class="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-hive-gold/50 rounded-2xl cursor-pointer hover:bg-hive-gold/10 transition overflow-hidden relative">
+                        <div id="upload-placeholder" class="text-center p-3">
+                            <span class="text-3xl block mb-1">🖼️</span>
+                            <span class="text-sm font-semibold">Nhấn để chọn ảnh</span>
+                            <span class="block text-xs opacity-65 mt-0.5">Tự động nén gọn để đồng bộ nhanh</span>
+                        </div>
+                        <img id="upload-preview" class="hidden w-full h-full object-cover" alt="Xem trước ảnh"/>
+                        <input id="image-upload" type="file" accept="image/*" class="hidden"/>
+                    </label>
+                </div>
+
+                <!-- Tên người treo -->
+                <div>
+                    <label for="input-author" class="block text-xs font-semibold uppercase tracking-wider opacity-80 mb-1.5">
+                        2. Tên của bạn (tùy chọn)
+                    </label>
+                    <input id="input-author" type="text" maxlength="40" placeholder="Ví dụ: Minh Anh - Hive Art"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-black/20 border border-hive-gold/30 focus:outline-none focus:border-hive-gold text-sm placeholder:opacity-50"/>
+                </div>
+
+                <!-- Lời chúc -->
+                <div>
+                    <label for="input-wish" class="block text-xs font-semibold uppercase tracking-wider opacity-80 mb-1.5">
+                        3. Lời chúc Giáng sinh (tùy chọn)
+                    </label>
+                    <textarea id="input-wish" rows="2" maxlength="160" placeholder="Chúc Hive Art Club mùa Giáng sinh rực rỡ!"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-black/20 border border-hive-gold/30 focus:outline-none focus:border-hive-gold text-sm placeholder:opacity-50 resize-none"></textarea>
+                </div>
+
+                <!-- Kiểu quả cầu -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider opacity-80 mb-2">
+                        4. Kiểu quả cầu
+                    </label>
+                    <div id="sidebar-style-picker" class="grid grid-cols-2 gap-2">
+                        <!-- Render bằng JS -->
+                    </div>
+                </div>
+
+                <button id="btn-hang-ornament" class="w-full py-3 rounded-xl font-bold bg-hive-gold hover:bg-hive-amber text-hive-dark shadow-lg transition transform active:scale-95 flex items-center justify-center gap-2">
+                    <span>✨</span> Treo lên cây
+                </button>
+            </div>
+
+            <!-- Thẻ tùy chỉnh cây thông -->
+            <div id="panel-customize" class="rounded-3xl panel-night p-5 shadow-xl space-y-4">
+                <h2 class="text-lg font-bold flex items-center gap-2 text-hive-gold">
+                    <span>🎨</span> Đổi màu cây thông
+                </h2>
+                <div id="sidebar-color-picker" class="grid grid-cols-5 gap-2">
+                    <!-- Render bằng JS -->
+                </div>
+                <p id="current-color-label" class="text-xs opacity-75 text-center font-medium"></p>
+            </div>
+
+        </aside>
+    </main>
+
+    <!-- Footer -->
+    <footer id="app-footer" class="relative z-10 panel-night mt-8 border-t border-hive-gold/20">
+        <div class="max-w-7xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm">
+            <div class="flex items-center gap-2.5">
+                <img src="image_fd019e.jpg" alt="Logo Hive Art Club" class="h-9 w-auto object-contain shrink-0" onerror="this.onerror=null;this.src='https://placehold.co/64x64/FFF9EC/26160C?text=HIVE';"/>
+                <span class="font-bold text-hive-gold">Hive Art Club</span>
+                <span class="opacity-60">• Giáng sinh ấm áp 2026</span>
+            </div>
+            <p class="opacity-70 text-center sm:text-right">
+                Thiết kế & đồng bộ cây thông cộng tác thời gian thực
+            </p>
+        </div>
+    </footer>
+
+    <!-- Modal 1: Thiết lập cây thông ban đầu (Setup Modal) -->
+    <div id="setup-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="w-full max-w-lg rounded-3xl bg-hive-cream text-hive-dark p-6 sm:p-8 shadow-2xl border-2 border-hive-gold max-h-[92vh] overflow-y-auto">
+            <div class="flex flex-col items-center text-center mb-6">
+                <img src="image_fd019e.jpg" alt="Logo Hive Art Club" class="h-24 w-auto object-contain mb-3" onerror="this.onerror=null;this.src='https://placehold.co/120x120/FFF9EC/26160C?text=HIVE';"/>
+                <h2 class="text-2xl font-extrabold">Tạo Cây Thông Của Riêng Bạn</h2>
+                <p class="text-sm opacity-75 mt-1">Hive Art Club • Cùng treo ảnh & chia sẻ link trang trí</p>
+            </div>
+
+            <div class="space-y-5">
+                <!-- Nhập tên cây -->
+                <div>
+                    <label for="setup-tree-name" class="block text-sm font-bold mb-1.5">Tên cây thông</label>
+                    <input id="setup-tree-name" type="text" maxlength="60" value="Cây thông Hive Art Club 2026"
+                        class="w-full px-4 py-3 rounded-xl bg-white border border-hive-dark/20 focus:outline-none focus:border-hive-amber font-medium"/>
+                </div>
+
+                <!-- Chọn màu cây -->
+                <div>
+                    <label class="block text-sm font-bold mb-2">Chọn màu cây thông</label>
+                    <div id="setup-color-picker" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <!-- Render bằng JS -->
+                    </div>
+                </div>
+
+                <!-- Chọn loại quả cầu mặc định -->
+                <div>
+                    <label class="block text-sm font-bold mb-2">Chọn loại quả cầu mặc định</label>
+                    <div id="setup-style-picker" class="grid grid-cols-2 gap-2">
+                        <!-- Render bằng JS -->
+                    </div>
+                </div>
+
+                <button id="btn-start-tree" class="w-full py-3.5 rounded-2xl font-extrabold text-base bg-hive-gold hover:bg-hive-amber text-hive-dark shadow-lg transition transform active:scale-95">
+                    Bắt đầu trang trí 🎄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Xem ảnh phóng to & xóa quả cầu -->
+    <div id="view-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="w-full max-w-md rounded-3xl bg-hive-cream text-hive-dark p-5 sm:p-6 shadow-2xl border-2 border-hive-gold relative">
+            <button id="btn-close-view" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-hive-dark/10 hover:bg-hive-dark/20 flex items-center justify-center font-bold">✕</button>
+            <div class="rounded-2xl overflow-hidden bg-white border border-hive-gold/40 mb-4 aspect-square flex items-center justify-center">
+                <img id="view-image" src="" alt="Ảnh quả cầu" class="w-full h-full object-cover"/>
+            </div>
+            <div class="space-y-1.5 mb-5">
+                <p class="text-sm font-bold text-hive-amber flex items-center gap-1.5">
+                    <span>👤</span> <span id="view-author">Ẩn danh</span>
+                </p>
+                <p id="view-wish" class="text-sm opacity-90 italic bg-white/70 p-3 rounded-xl border border-hive-dark/10"></p>
+            </div>
+            <div class="flex gap-2">
+                <button id="btn-delete-ornament" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition">
+                    🗑️ Xóa quả cầu
+                </button>
+                <button id="btn-close-view-2" class="flex-1 py-2.5 rounded-xl bg-hive-dark/10 hover:bg-hive-dark/20 font-bold text-sm transition">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Chia sẻ link cây thông -->
+    <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="w-full max-w-md rounded-3xl bg-hive-cream text-hive-dark p-6 shadow-2xl border-2 border-hive-gold relative">
+            <button id="btn-close-share" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-hive-dark/10 hover:bg-hive-dark/20 flex items-center justify-center font-bold">✕</button>
+            <h3 class="text-xl font-extrabold mb-1 flex items-center gap-2">
+                <span>🔗</span> Chia sẻ link cây thông
+            </h3>
+            <p class="text-sm opacity-75 mb-4">
+                Gửi link này cho bạn bè cùng treo ảnh và trang trí theo thời gian thực nhé!
+            </p>
+            <div class="flex gap-2 mb-3">
+                <input id="share-link-input" type="text" readonly class="flex-1 px-3 py-2.5 rounded-xl bg-white border border-hive-dark/20 text-xs sm:text-sm font-medium"/>
+                <button id="btn-copy-link" class="px-4 py-2.5 rounded-xl bg-hive-gold hover:bg-hive-amber text-hive-dark font-bold text-sm whitespace-nowrap transition">
+                    Sao chép link
+                </button>
+            </div>
+            <p id="copy-feedback" class="text-center text-sm font-bold text-green-700 h-5"></p>
+        </div>
+    </div>
+
+    <!-- Toast Thông báo -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-2xl bg-hive-gold text-hive-dark font-bold text-sm shadow-2xl border border-hive-dark/10"></div>
+
+    <!-- Script chính + Firebase Firestore -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, updateDoc, onSnapshot, collection, addDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // CẤU HÌNH HẰNG SỐ & DỮ LIỆU MẪU
+        // ==========================================
+        const TREE_COLORS = [
+            { id: 'classic', name: 'Xanh thông cổ điển', layers: ['#1B5E20', '#237029', '#2E7D32', '#388E3C'], stroke: '#144517', swatch: '#2E7D32' },
+            { id: 'ice', name: 'Xanh ngọc băng giá', layers: ['#00695C', '#00796B', '#00897B', '#26A69A'], stroke: '#004D40', swatch: '#00897B' },
+            { id: 'snow', name: 'Trắng tuyết', layers: ['#CFD8DC', '#DCE4E8', '#E9EFF2', '#F5F8FA'], stroke: '#90A4AE', swatch: '#ECEFF1' },
+            { id: 'pink', name: 'Hồng pastel', layers: ['#EC407A', '#F06292', '#F48FB1', '#F8BBD0'], stroke: '#C2185B', swatch: '#F48FB1' },
+            { id: 'gold', name: 'Vàng ánh kim (Hive)', layers: ['#C79100', '#E0A800', '#F5B700', '#FFD54F'], stroke: '#8C6200', swatch: '#FFC107' },
+        ];
+
+        const ORNAMENT_STYLES = [
+            { id: 'glass', name: 'Cầu thủy tinh bóng', icon: '🔮' },
+            { id: 'hex', name: 'Tổ ong lục giác', icon: '⬡' },
+            { id: 'gold-rim', name: 'Cầu viền vàng cổ điển', icon: '🟡' },
+            { id: 'star', name: 'Ngôi sao / Hoa tuyết', icon: '⭐' },
+        ];
+
+        // Bán kính quả cầu & khoảng đệm an toàn (dựa trên viewBox 600x720)
+        const ORNAMENT_RADIUS = 23;
+        const SAFETY_PADDING = 10;
+        const MIN_DISTANCE = ORNAMENT_RADIUS * 2 + SAFETY_PADDING; // 56px
+
+        // Trạng thái ứng dụng
+        let db = null;
+        let auth = null;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'hive-art-club-tree';
+        let currentUser = null;
+        let currentTreeId = null;
+        let treeData = {
+            name: 'Cây thông Hive Art Club 2026',
+            colorId: 'classic',
+            defaultStyle: 'hex',
+        };
+        let ornaments = [];
+        let selectedUploadDataUrl = null;
+        let selectedSidebarStyle = 'hex';
+        let setupColorId = 'classic';
+        let setupStyleId = 'hex';
+        let activeViewOrnamentId = null;
+        let unsubscribeTree = null;
+        let unsubscribeOrnaments = null;
+        let snowEnabled = true;
+        let isNightTheme = true;
+
+        // Khởi tạo giao diện lựa chọn
+        renderPickers();
+        initSnow();
+        bindEvents();
+        initFirebaseAndLoad();
+
+        // ==========================================
+        // KHỞI TẠO FIREBASE (RULE 1, 2, 3)
+        // ==========================================
+        async function initFirebaseAndLoad() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlTreeId = urlParams.get('treeId');
+
+            try {
+                if (typeof __firebase_config !== 'undefined') {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    currentUser = auth.currentUser;
+                    setSyncStatus(true, 'Đã đồng bộ thời gian thực');
+                } else {
+                    setSyncStatus(false, 'Chế độ cục bộ (chưa cấu hình Cloud)');
+                }
+            } catch (err) {
+                console.error('Lỗi khởi tạo Firebase:', err);
+                setSyncStatus(false, 'Chế độ cục bộ');
+            }
+
+            if (urlTreeId) {
+                currentTreeId = urlTreeId;
+                subscribeToTree(currentTreeId);
+            } else {
+                openSetupModal();
+            }
+        }
+
+        function setSyncStatus(isOnline, text) {
+            const dot = document.getElementById('sync-dot');
+            const status = document.getElementById('sync-status');
+            status.textContent = text;
+            dot.className = isOnline
+                ? 'w-2.5 h-2.5 rounded-full bg-green-400 animate-pulse'
+                : 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        }
+
+        // Đăng ký lắng nghe dữ liệu cây thông & quả cầu từ Firestore
+        function subscribeToTree(treeId) {
+            if (!db || !currentUser) return;
+
+            if (unsubscribeTree) unsubscribeTree();
+            if (unsubscribeOrnaments) unsubscribeOrnaments();
+
+            // Strict path: /artifacts/{appId}/public/data/trees/{treeId}
+            const treeRef = doc(db, 'artifacts', appId, 'public', 'data', 'trees', treeId);
+            unsubscribeTree = onSnapshot(treeRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    treeData = {
+                        name: data.name || 'Cây thông Hive Art Club',
+                        colorId: data.colorId || 'classic',
+                        defaultStyle: data.defaultStyle || 'hex',
+                    };
+                    applyTreeDataToUI();
+                }
+            }, (error) => {
+                console.error('Lỗi đọc dữ liệu cây:', error);
+            });
+
+            // Strict path: /artifacts/{appId}/public/data/ornaments_{treeId}
+            const ornamentsCol = collection(db, 'artifacts', appId, 'public', 'data', `ornaments_${treeId}`);
+            unsubscribeOrnaments = onSnapshot(ornamentsCol, (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                    list.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                ornaments = list;
+                renderOrnaments();
+            }, (error) => {
+                console.error('Lỗi đọc quả cầu:', error);
+            });
+        }
+
+        function applyTreeDataToUI() {
+            document.getElementById('header-tree-name').textContent = treeData.name;
+            applyTreeColor(treeData.colorId);
+            updateSidebarColorSelection(treeData.colorId);
+        }
+
+        // ==========================================
+        // THUẬT TOÁN CHỐNG CHỒNG CHÉO (EUCLIDEAN)
+        // ==========================================
+        function isInsideTreeTriangle(x, y) {
+            // Tán lá hình tam giác từ đỉnh (300, 115) đến đáy y=590
+            if (y < 140 || y > 580) return false;
+            const t = (y - 110) / (595 - 110); // 0 ở đỉnh, 1 ở đáy
+            const halfWidth = 28 + t * 145; // Thu hẹp nhẹ để quả cầu nằm gọn bên trong tán lá
+            return x >= (300 - halfWidth) && x <= (300 + halfWidth);
+        }
+
+        function hasOverlap(x, y, excludeId = null) {
+            for (const o of ornaments) {
+                if (o.id === excludeId) continue;
+                const dx = x - o.x;
+                const dy = y - o.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist < MIN_DISTANCE) return true;
+            }
+            return false;
+        }
+
+        function findAvailableSpot() {
+            // 1. Thử tìm theo lưới xoắn/phân tầng ngẫu nhiên để tự nhiên
+            for (let attempt = 0; attempt < 400; attempt++) {
+                const y = 160 + Math.random() * 410;
+                const t = (y - 110) / (595 - 110);
+                const halfWidth = 24 + t * 142;
+                const x = (300 - halfWidth) + Math.random() * (halfWidth * 2);
+                if (isInsideTreeTriangle(x, y) && !hasOverlap(x, y)) {
+                    return { x: Math.round(x), y: Math.round(y) };
+                }
+            }
+            // 2. Quét có hệ thống nếu cây đã khá đầy
+            for (let y = 165; y <= 575; y += 22) {
+                const t = (y - 110) / (595 - 110);
+                const halfWidth = 24 + t * 142;
+                for (let x = 300 - halfWidth; x <= 300 + halfWidth; x += 22) {
+                    if (!hasOverlap(x, y)) {
+                        return { x: Math.round(x), y: Math.round(y) };
+                    }
+                }
+            }
+            return null;
+        }
+
+        function resolveDropPosition(x, y, ornamentId) {
+            // Kẹp trong vùng cây thông
+            let nx = Math.max(120, Math.min(480, x));
+            let ny = Math.max(145, Math.min(580, y));
+            if (!isInsideTreeTriangle(nx, ny)) {
+                const t = (ny - 110) / (595 - 110);
+                const hw = 28 + t * 145;
+                nx = Math.max(300 - hw, Math.min(300 + hw, nx));
+            }
+            if (!hasOverlap(nx, ny, ornamentId)) {
+                return { x: Math.round(nx), y: Math.round(ny) };
+            }
+            // Đẩy nhẹ ra tìm vị trí hợp lệ gần nhất theo vòng tròn đồng tâm
+            for (let radius = 12; radius <= 120; radius += 12) {
+                for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 8) {
+                    const cx = nx + Math.cos(angle) * radius;
+                    const cy = ny + Math.sin(angle) * radius;
+                    if (isInsideTreeTriangle(cx, cy) && !hasOverlap(cx, cy, ornamentId)) {
+                        return { x: Math.round(cx), y: Math.round(cy) };
+                    }
+                }
+            }
+            return null; // Không có chỗ hợp lệ -> quay về vị trí cũ
+        }
+
+        // ==========================================
+        // RENDER CÂY THÔNG & QUẢ CẦU
+        // ==========================================
+        function applyTreeColor(colorId) {
+            const preset = TREE_COLORS.find(c => c.id === colorId) || TREE_COLORS[0];
+            const paths = document.querySelectorAll('#tree-foliage path');
+            paths.forEach((p, idx) => {
+                p.setAttribute('fill', preset.layers[idx] || preset.layers[0]);
+                p.setAttribute('stroke', preset.stroke);
+            });
+            document.getElementById('current-color-label').textContent = `Màu hiện tại: ${preset.name}`;
+        }
+
+        function renderOrnaments() {
+            const layer = document.getElementById('ornaments-layer');
+            layer.innerHTML = '';
+            document.getElementById('ornament-count').textContent = ornaments.length;
+
+            ornaments.forEach((item) => {
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('class', 'ornament-item');
+                g.setAttribute('transform', `translate(${item.x}, ${item.y})`);
+                g.setAttribute('data-id', item.id);
+                g.setAttribute('filter', 'url(#ornamentShadow)');
+
+                // Móc treo vàng nhỏ
+                const hook = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                hook.setAttribute('d', 'M-5,-23 L5,-23 L4,-29 L-4,-29 Z');
+                hook.setAttribute('fill', '#F5B700');
+                g.appendChild(hook);
+
+                const style = item.style || 'glass';
+
+                if (style === 'hex') {
+                    // Tổ ong lục giác (đặc trưng Hive Art Club)
+                    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                    bg.setAttribute('points', '0,-25 22,-12.5 22,12.5 0,25 -22,12.5 -22,-12.5');
+                    bg.setAttribute('fill', '#FFC107');
+                    bg.setAttribute('stroke', '#26160C');
+                    bg.setAttribute('stroke-width', '2.5');
+                    g.appendChild(bg);
+
+                    const img = createSvgImage(item.image, 'url(#clip-hexagon)', 44);
+                    g.appendChild(img);
+                } else if (style === 'star') {
+                    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                    bg.setAttribute('points', '0,-27 7.8,-9 27,-8.5 11.5,3.5 17,22.5 0,11.5 -17,22.5 -11.5,3.5 -27,-8.5 -7.8,-9');
+                    bg.setAttribute('fill', '#FFC107');
+                    bg.setAttribute('stroke', '#FFF9EC');
+                    bg.setAttribute('stroke-width', '2');
+                    g.appendChild(bg);
+
+                    const img = createSvgImage(item.image, 'url(#clip-star)', 48);
+                    g.appendChild(img);
+                } else if (style === 'gold-rim') {
+                    const rim = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    rim.setAttribute('r', '24');
+                    rim.setAttribute('fill', '#F5B700');
+                    rim.setAttribute('stroke', '#FFF59D');
+                    rim.setAttribute('stroke-width', '2.5');
+                    g.appendChild(rim);
+
+                    const img = createSvgImage(item.image, 'url(#clip-circle)', 42);
+                    g.appendChild(img);
+                } else {
+                    // Cầu thủy tinh bóng
+                    const rim = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    rim.setAttribute('r', '23');
+                    rim.setAttribute('fill', '#FFFFFF');
+                    rim.setAttribute('stroke', '#E0F7FA');
+                    rim.setAttribute('stroke-width', '2');
+                    g.appendChild(rim);
+
+                    const img = createSvgImage(item.image, 'url(#clip-circle)', 42);
+                    g.appendChild(img);
+
+                    // Vệt sáng thủy tinh
+                    const shine = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+                    shine.setAttribute('cx', '-7');
+                    shine.setAttribute('cy', '-9');
+                    shine.setAttribute('rx', '6');
+                    shine.setAttribute('ry', '3');
+                    shine.setAttribute('transform', 'rotate(-30 -7 -9)');
+                    shine.setAttribute('fill', '#FFFFFF');
+                    shine.setAttribute('opacity', '0.55');
+                    g.appendChild(shine);
+                }
+
+                // Gắn sự kiện kéo thả & nhấn xem
+                attachDragAndClick(g, item);
+                layer.appendChild(g);
+            });
+        }
+
+        function createSvgImage(href, clipPath, size) {
+            const img = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+            img.setAttribute('href', href);
+            img.setAttribute('x', -size / 2);
+            img.setAttribute('y', -size / 2);
+            img.setAttribute('width', size);
+            img.setAttribute('height', size);
+            img.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+            img.setAttribute('clip-path', clipPath);
+            return img;
+        }
+
+        // Kéo thả & Click phân biệt rõ ràng (Pointer Events hỗ trợ cả chuột & cảm ứng)
+        function attachDragAndClick(el, item) {
+            const svg = document.getElementById('tree-svg');
+            let isDragging = false;
+            let hasMoved = false;
+            let startX = 0, startY = 0;
+
+            el.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                isDragging = true;
+                hasMoved = false;
+                startX = e.clientX;
+                startY = e.clientY;
+                el.setPointerCapture(e.pointerId);
+                el.classList.add('dragging');
+            });
+
+            el.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                if (Math.hypot(e.clientX - startX, e.clientY - startY) > 5) {
+                    hasMoved = true;
+                }
+                const pt = clientToSvgPoint(svg, e.clientX, e.clientY);
+                el.setAttribute('transform', `translate(${pt.x}, ${pt.y})`);
+            });
+
+            el.addEventListener('pointerup', async (e) => {
+                if (!isDragging) return;
+                isDragging = false;
+                el.classList.remove('dragging');
+                try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+
+                if (!hasMoved) {
+                    openViewModal(item);
+                    return;
+                }
+
+                const pt = clientToSvgPoint(svg, e.clientX, e.clientY);
+                const resolved = resolveDropPosition(pt.x, pt.y, item.id);
+                if (resolved) {
+                    item.x = resolved.x;
+                    item.y = resolved.y;
+                    el.setAttribute('transform', `translate(${resolved.x}, ${resolved.y})`);
+                    await updateOrnamentPosition(item.id, resolved.x, resolved.y);
+                } else {
+                    el.setAttribute('transform', `translate(${item.x}, ${item.y})`);
+                    showToast('Vị trí đó bị chồng chéo, đã trả về chỗ cũ!');
+                }
+            });
+        }
+
+        function clientToSvgPoint(svg, clientX, clientY) {
+            const pt = svg.createSVGPoint();
+            pt.x = clientX;
+            pt.y = clientY;
+            return pt.matrixTransform(svg.getScreenCTM().inverse());
+        }
+
+        async function updateOrnamentPosition(id, x, y) {
+            if (db && currentUser && currentTreeId) {
+                try {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', `ornaments_${currentTreeId}`, id);
+                    await updateDoc(ref, { x, y });
+                } catch (err) {
+                    console.error('Lỗi cập nhật vị trí:', err);
+                }
+            }
+        }
+
+        // ==========================================
+        // NÉN ẢNH THÀNH DATA URL NHỎ GỌN
+        // ==========================================
+        function compressImage(file, maxSize = 220, quality = 0.78) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > h) {
+                            if (w > maxSize) { h = Math.round(h * maxSize / w); w = maxSize; }
+                        } else {
+                            if (h > maxSize) { w = Math.round(w * maxSize / h); h = maxSize; }
+                        }
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // ==========================================
+        // RENDER CÁC BỘ CHỌN (MÀU & KIỂU QUẢ CẦU)
+        // ==========================================
+        function renderPickers() {
+            // Setup Color Picker
+            const setupColorEl = document.getElementById('setup-color-picker');
+            setupColorEl.innerHTML = TREE_COLORS.map(c => `
+                <button type="button" data-color="${c.id}" class="setup-color-btn flex items-center gap-2.5 p-2.5 rounded-xl border-2 text-left text-xs font-bold transition ${c.id === setupColorId ? 'border-hive-amber bg-hive-soft' : 'border-hive-dark/10 bg-white'}">
+                    <span class="w-5 h-5 rounded-full shrink-0 border border-black/15" style="background:${c.swatch}"></span>
+                    <span class="truncate">${c.name}</span>
+                </button>
+            `).join('');
+
+            // Setup Style Picker
+            const setupStyleEl = document.getElementById('setup-style-picker');
+            setupStyleEl.innerHTML = ORNAMENT_STYLES.map(s => `
+                <button type="button" data-style="${s.id}" class="setup-style-btn flex items-center gap-2 p-2.5 rounded-xl border-2 text-left text-xs font-bold transition ${s.id === setupStyleId ? 'border-hive-amber bg-hive-soft' : 'border-hive-dark/10 bg-white'}">
+                    <span class="text-base">${s.icon}</span>
+                    <span>${s.name}</span>
+                </button>
+            `).join('');
+
+            // Sidebar Color Picker
+            const sideColorEl = document.getElementById('sidebar-color-picker');
+            sideColorEl.innerHTML = TREE_COLORS.map(c => `
+                <button type="button" data-color="${c.id}" title="${c.name}" class="side-color-btn h-10 rounded-xl border-2 transition transform hover:scale-105 ${c.id === treeData.colorId ? 'border-hive-gold ring-2 ring-hive-gold/50' : 'border-white/20'}" style="background:${c.swatch}"></button>
+            `).join('');
+
+            // Sidebar Style Picker
+            const sideStyleEl = document.getElementById('sidebar-style-picker');
+            sideStyleEl.innerHTML = ORNAMENT_STYLES.map(s => `
+                <button type="button" data-style="${s.id}" class="side-style-btn flex items-center gap-1.5 p-2 rounded-xl border text-left text-xs font-semibold transition ${s.id === selectedSidebarStyle ? 'border-hive-gold bg-hive-gold/25 text-hive-gold' : 'border-hive-gold/25 hover:bg-hive-gold/10'}">
+                    <span>${s.icon}</span>
+                    <span class="truncate">${s.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function updateSidebarColorSelection(colorId) {
+            document.querySelectorAll('.side-color-btn').forEach(btn => {
+                const active = btn.dataset.color === colorId;
+                btn.className = `side-color-btn h-10 rounded-xl border-2 transition transform hover:scale-105 ${active ? 'border-hive-gold ring-2 ring-hive-gold/50' : 'border-white/20'}`;
+            });
+        }
+
+        // ==========================================
+        // XỬ LÝ SỰ KIỆN
+        // ==========================================
+        function bindEvents() {
+            // Chọn màu & kiểu trong Setup Modal
+            document.getElementById('setup-color-picker').addEventListener('click', (e) => {
+                const btn = e.target.closest('.setup-color-btn');
+                if (!btn) return;
+                setupColorId = btn.dataset.color;
+                renderPickers();
+            });
+            document.getElementById('setup-style-picker').addEventListener('click', (e) => {
+                const btn = e.target.closest('.setup-style-btn');
+                if (!btn) return;
+                setupStyleId = btn.dataset.style;
+                renderPickers();
+            });
+
+            // Nút "Bắt đầu trang trí"
+            document.getElementById('btn-start-tree').addEventListener('click', async () => {
+                const name = document.getElementById('setup-tree-name').value.trim() || 'Cây thông Hive Art Club 2026';
+                const newId = 'tree-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+                currentTreeId = newId;
+                treeData = { name, colorId: setupColorId, defaultStyle: setupStyleId };
+                selectedSidebarStyle = setupStyleId;
+                ornaments = [];
+
+                // Cập nhật URL với ?treeId=... (bỏ qua an toàn nếu đang chạy trong blob:/sandbox iframe)
+                try {
+                    if (window.location.protocol !== 'blob:') {
+                        const newUrl = new URL(window.location.href);
+                        newUrl.searchParams.set('treeId', newId);
+                        window.history.replaceState({}, '', newUrl.toString());
+                    }
+                } catch (err) {
+                    console.warn('Không thể cập nhật URL bằng replaceState trong môi trường này:', err);
+                }
+
+                if (db && currentUser) {
+                    try {
+                        const treeRef = doc(db, 'artifacts', appId, 'public', 'data', 'trees', newId);
+                        await setDoc(treeRef, { ...treeData, createdAt: Date.now() });
+                        subscribeToTree(newId);
+                    } catch (err) {
+                        console.error('Lỗi tạo cây trên Firestore:', err);
+                    }
+                }
+
+                applyTreeDataToUI();
+                renderPickers();
+                renderOrnaments();
+                closeSetupModal();
+                showToast('Đã tạo cây thông! Hãy treo bức ảnh đầu tiên nhé ✨');
+            });
+
+            // Đổi màu cây ở Sidebar
+            document.getElementById('sidebar-color-picker').addEventListener('click', async (e) => {
+                const btn = e.target.closest('.side-color-btn');
+                if (!btn) return;
+                const colorId = btn.dataset.color;
+                treeData.colorId = colorId;
+                applyTreeColor(colorId);
+                updateSidebarColorSelection(colorId);
+                if (db && currentUser && currentTreeId) {
+                    try {
+                        const treeRef = doc(db, 'artifacts', appId, 'public', 'data', 'trees', currentTreeId);
+                        await updateDoc(treeRef, { colorId });
+                    } catch (err) {
+                        console.error('Lỗi đổi màu cây:', err);
+                    }
+                }
+            });
+
+            // Chọn kiểu quả cầu ở Sidebar
+            document.getElementById('sidebar-style-picker').addEventListener('click', (e) => {
+                const btn = e.target.closest('.side-style-btn');
+                if (!btn) return;
+                selectedSidebarStyle = btn.dataset.style;
+                renderPickers();
+            });
+
+            // Tải ảnh & nén
+            document.getElementById('image-upload').addEventListener('change', async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                    selectedUploadDataUrl = await compressImage(file, 220, 0.78);
+                    const preview = document.getElementById('upload-preview');
+                    preview.src = selectedUploadDataUrl;
+                    preview.classList.remove('hidden');
+                    document.getElementById('upload-placeholder').classList.add('hidden');
+                } catch (err) {
+                    showToast('Không thể đọc ảnh, vui lòng chọn ảnh khác!');
+                }
+            });
+
+            // Nút "Treo lên cây"
+            document.getElementById('btn-hang-ornament').addEventListener('click', async () => {
+                if (!selectedUploadDataUrl) {
+                    showToast('Vui lòng chọn một bức ảnh trước khi treo!');
+                    return;
+                }
+                const spot = findAvailableSpot();
+                if (!spot) {
+                    showToast('Cây thông đã kín chỗ trống! Hãy xóa bớt hoặc kéo gọn lại nhé.');
+                    return;
+                }
+                const author = document.getElementById('input-author').value.trim() || 'Thành viên Hive Art';
+                const wish = document.getElementById('input-wish').value.trim() || 'Chúc Giáng sinh an lành & tràn đầy cảm hứng nghệ thuật!';
+
+                const newOrnament = {
+                    image: selectedUploadDataUrl,
+                    author,
+                    wish,
+                    style: selectedSidebarStyle,
+                    x: spot.x,
+                    y: spot.y,
+                    createdAt: Date.now(),
+                };
+
+                if (db && currentUser && currentTreeId) {
+                    try {
+                        const col = collection(db, 'artifacts', appId, 'public', 'data', `ornaments_${currentTreeId}`);
+                        await addDoc(col, newOrnament);
+                    } catch (err) {
+                        console.error('Lỗi lưu quả cầu:', err);
+                        showToast('Lỗi đồng bộ, thử lại sau!');
+                        return;
+                    }
+                } else {
+                    newOrnament.id = 'local-' + Date.now();
+                    ornaments.push(newOrnament);
+                    renderOrnaments();
+                }
+
+                // Reset form
+                selectedUploadDataUrl = null;
+                document.getElementById('image-upload').value = '';
+                document.getElementById('upload-preview').classList.add('hidden');
+                document.getElementById('upload-placeholder').classList.remove('hidden');
+                document.getElementById('input-wish').value = '';
+                showToast('Đã treo ảnh lên cây thông! 🎄✨');
+            });
+
+            // Modal xem ảnh & xóa
+            document.getElementById('btn-close-view').addEventListener('click', closeViewModal);
+            document.getElementById('btn-close-view-2').addEventListener('click', closeViewModal);
+            document.getElementById('btn-delete-ornament').addEventListener('click', async () => {
+                if (!activeViewOrnamentId) return;
+                if (db && currentUser && currentTreeId) {
+                    try {
+                        const ref = doc(db, 'artifacts', appId, 'public', 'data', `ornaments_${currentTreeId}`, activeViewOrnamentId);
+                        await deleteDoc(ref);
+                    } catch (err) {
+                        console.error('Lỗi xóa quả cầu:', err);
+                    }
+                } else {
+                    ornaments = ornaments.filter(o => o.id !== activeViewOrnamentId);
+                    renderOrnaments();
+                }
+                closeViewModal();
+                showToast('Đã xóa quả cầu khỏi cây!');
+            });
+
+            // Chia sẻ link
+            document.getElementById('btn-share').addEventListener('click', () => {
+                let shareUrl = window.location.href;
+                try {
+                    const url = new URL(window.location.href);
+                    if (currentTreeId) url.searchParams.set('treeId', currentTreeId);
+                    shareUrl = url.toString();
+                } catch (_) {
+                    shareUrl = currentTreeId ? `?treeId=${encodeURIComponent(currentTreeId)}` : window.location.href;
+                }
+                document.getElementById('share-link-input').value = shareUrl;
+                document.getElementById('copy-feedback').textContent = '';
+                document.getElementById('share-modal').classList.replace('hidden', 'flex');
+            });
+            document.getElementById('btn-close-share').addEventListener('click', () => {
+                document.getElementById('share-modal').classList.replace('flex', 'hidden');
+            });
+            document.getElementById('btn-copy-link').addEventListener('click', () => {
+                const input = document.getElementById('share-link-input');
+                input.select();
+                input.setSelectionRange(0, 99999);
+                document.execCommand('copy');
+                document.getElementById('copy-feedback').textContent = '✅ Đã sao chép!';
+                showToast('Đã sao chép link chia sẻ!');
+            });
+
+            // Nút tạo cây mới
+            document.getElementById('btn-new-tree').addEventListener('click', openSetupModal);
+
+            // Bật / tắt tuyết rơi
+            document.getElementById('btn-toggle-snow').addEventListener('click', () => {
+                snowEnabled = !snowEnabled;
+                document.getElementById('snow-btn-text').textContent = snowEnabled ? 'Tắt tuyết' : 'Bật tuyết';
+                document.getElementById('snow-canvas').style.display = snowEnabled ? 'block' : 'none';
+            });
+
+            // Chuyển đổi nền đêm / nền kem ấm
+            document.getElementById('btn-toggle-theme').addEventListener('click', () => {
+                isNightTheme = !isNightTheme;
+                document.body.classList.toggle('theme-night', isNightTheme);
+                document.body.classList.toggle('theme-cream', !isNightTheme);
+                const panels = ['app-header', 'tree-container', 'panel-upload', 'panel-customize', 'app-footer'];
+                panels.forEach(id => {
+                    const el = document.getElementById(id);
+                    el.classList.toggle('panel-night', isNightTheme);
+                    el.classList.toggle('panel-cream', !isNightTheme);
+                });
+                document.getElementById('theme-icon').textContent = isNightTheme ? '☀️' : '🌙';
+                document.getElementById('theme-btn-text').textContent = isNightTheme ? 'Nền kem' : 'Nền đêm';
+            });
+        }
+
+        function openSetupModal() {
+            document.getElementById('setup-modal').classList.replace('hidden', 'flex');
+        }
+        function closeSetupModal() {
+            document.getElementById('setup-modal').classList.replace('flex', 'hidden');
+        }
+        function openViewModal(item) {
+            activeViewOrnamentId = item.id;
+            document.getElementById('view-image').src = item.image;
+            document.getElementById('view-author').textContent = item.author || 'Thành viên Hive Art';
+            document.getElementById('view-wish').textContent = `"${item.wish || 'Chúc Giáng sinh an lành!'}"`;
+            document.getElementById('view-modal').classList.replace('hidden', 'flex');
+        }
+        function closeViewModal() {
+            activeViewOrnamentId = null;
+            document.getElementById('view-modal').classList.replace('flex', 'hidden');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('hidden'), 2800);
+        }
+
+        // ==========================================
+        // HIỆU ỨNG TUYẾT RƠI (CANVAS)
+        // ==========================================
+        function initSnow() {
+            const canvas = document.getElementById('snow-canvas');
+            const ctx = canvas.getContext('2d');
+            let width = canvas.width = window.innerWidth;
+            let height = canvas.height = window.innerHeight;
+
+            window.addEventListener('resize', () => {
+                width = canvas.width = window.innerWidth;
+                height = canvas.height = window.innerHeight;
+            });
+
+            const flakes = Array.from({ length: 75 }, () => ({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                r: 1.5 + Math.random() * 3,
+                s: 0.5 + Math.random() * 1.4,
+                d: Math.random() * Math.PI * 2,
+            }));
+
+            function draw() {
+                if (snowEnabled) {
+                    ctx.clearRect(0, 0, width, height);
+                    ctx.fillStyle = isNightTheme ? 'rgba(255, 250, 235, 0.78)' : 'rgba(245, 183, 0, 0.35)';
+                    ctx.beginPath();
+                    for (const f of flakes) {
+                        ctx.moveTo(f.x, f.y);
+                        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                        f.y += f.s;
+                        f.x += Math.sin(f.d) * 0.4;
+                        f.d += 0.01;
+                        if (f.y > height + 5) {
+                            f.y = -5;
+                            f.x = Math.random() * width;
+                        }
+                    }
+                    ctx.fill();
+                }
+                requestAnimationFrame(draw);
+            }
+            draw();
+        }
+    </script>
+</body>
+</html>
